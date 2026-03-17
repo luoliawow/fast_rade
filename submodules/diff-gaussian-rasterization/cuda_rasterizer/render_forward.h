@@ -33,6 +33,7 @@ void preprocess(
     const float* viewmatrix,
     const float* projmatrix,
     const glm::vec3* cam_pos,
+    const float mult,
     const int W, const int H,
     const float focal_x, const float focal_y,
     const float tan_fovx, const float tan_fovy,
@@ -47,8 +48,7 @@ void preprocess(
     float4* conic_opacity,
     const dim3 grid,
     uint32_t* tiles_touched,
-    bool prefiltered = false,
-    bool integrate   = false);
+    bool prefiltered = false);
 
 // Main rasterization method.
 void render(

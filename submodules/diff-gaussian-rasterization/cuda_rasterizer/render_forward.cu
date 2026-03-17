@@ -219,18 +219,9 @@ __device__ __forceinline__ bool computeCov2D(const float3& mean, float focal_x, 
         float factor_normal = l / ray_len2;
         glm::vec3 plane     = nJ_inv * (uvh_mn / max(vbn, 1e-7f));
 
-        if constexpr (INTE) {
-            float rsigmat;
-            if (well_conditioned) {
-                float vb = glm::dot(uvh_m, uvh);
-                rsigmat  = well_conditioned ? sqrtf(vb / ray_len2) : 0.f;
-            } else {
-                rsigmat = 0.f;
-            }
-            *ray_plane = {plane[0] * factor_normal / focal_x, plane[1] * factor_normal / focal_y, tc, rsigmat};
-        } else {
-            *ray_plane = {plane[0] * factor_normal / focal_x, plane[1] * factor_normal / focal_y, tc, 0.f};
-        }
+
+        *ray_plane = {plane[0] * factor_normal / focal_x, plane[1] * factor_normal / focal_y, tc, 0.f};
+        
 
         glm::vec3 ray_normal_vector = {-plane[0] * factor_normal, -plane[1] * factor_normal, -1};
         glm::mat3 nJ                = glm::mat3(
@@ -297,6 +288,7 @@ __global__ void preprocessCUDA(
     const float* viewmatrix,
     const float* projmatrix,
     const glm::vec3* cam_pos,
+    const float mult,
     const int W, const int H,
     const float focal_x, const float focal_y,
     const float tan_fovx, const float tan_fovy,
@@ -360,10 +352,8 @@ __global__ void preprocessCUDA(
     float lambda2      = mid - sqrtf(fmaxf(0.1f, mid * mid - det));
     float my_radius    = ceilf(3.f * sqrtf(fmaxf(lambda1, lambda2)));
     float2 point_image = {ndc2Pix(p_proj.x, W), ndc2Pix(p_proj.y, H)};
-    uint2 rect_min, rect_max;
-    getRect(point_image, my_radius, rect_min, rect_max, grid);
-    if ((rect_max.x - rect_min.x) * (rect_max.y - rect_min.y) == 0)
-        return;
+    float4 con_o = { conic.x, conic.y, conic.z, opacities[idx] * ceof};
+    uint32_t tiles_count = duplicateToTilesTouched(point_image, con_o, grid, mult, 0, 0, 0, nullptr, nullptr);
 
     // If colors have been precomputed, use them, otherwise convert
     // spherical harmonics coefficients to RGB color.
@@ -380,8 +370,8 @@ __global__ void preprocessCUDA(
     radii[idx]   = my_radius;
     means2D[idx] = point_image;
     // Inverse 2D covariance and opacity neatly pack into one float4
-    conic_opacity[idx] = {conic.x, conic.y, conic.z, opacities[idx] * ceof};
-    tiles_touched[idx] = (rect_max.y - rect_min.y) * (rect_max.x - rect_min.x);
+    conic_opacity[idx] = con_o;
+    tiles_touched[idx] = tiles_count;
 }
 
 // Main rasterization method. Collaboratively works on one tile per
@@ -603,6 +593,7 @@ void FORWARD::preprocess(
     const float* viewmatrix,
     const float* projmatrix,
     const glm::vec3* cam_pos,
+    const float mult,
     const int W, const int H,
     const float focal_x, const float focal_y,
     const float tan_fovx, const float tan_fovy,
@@ -617,38 +608,7 @@ void FORWARD::preprocess(
     float4* conic_opacity,
     const dim3 grid,
     uint32_t* tiles_touched,
-    bool prefiltered,
-    bool integrate) {
-    if (integrate)
-        preprocessCUDA<NUM_CHANNELS, true><<<(P + 255) / 256, 256>>>(
-            P, D, M,
-            means3D,
-            colors_precomp,
-            opacities,
-            scales,
-            rotations,
-            cov3D_precomp,
-            shs,
-            scale_modifier,
-            viewmatrix,
-            projmatrix,
-            cam_pos,
-            W, H,
-            focal_x, focal_y,
-            tan_fovx, tan_fovy,
-            kernel_size,
-            radii,
-            clamped,
-            means2D,
-            depths,
-            ray_planes,
-            normals,
-            rgb,
-            conic_opacity,
-            grid,
-            tiles_touched,
-            prefiltered);
-    else
+    bool prefiltered) {
         preprocessCUDA<NUM_CHANNELS, false><<<(P + 255) / 256, 256>>>(
             P, D, M,
             means3D,
@@ -662,6 +622,7 @@ void FORWARD::preprocess(
             viewmatrix,
             projmatrix,
             cam_pos,
+            mult,
             W, H,
             focal_x, focal_y,
             tan_fovx, tan_fovy,

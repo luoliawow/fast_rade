@@ -20,3 +20,4 @@ train_test_depth.py
 .cache
 *.ncu-rep
 .clangd
+SIBR_viewers
