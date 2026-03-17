@@ -21,3 +21,4 @@ train_test_depth.py
 *.ncu-rep
 .clangd
 SIBR_viewers
+FastGS

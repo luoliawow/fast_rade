@@ -31,18 +31,10 @@ from gaussian_renderer import render
 from scene import GaussianModel, Scene
 from scene.cameras import Camera
 from utils.general_utils import safe_state
-from utils.graphics_utils import (
-    depth_double_to_normal,
-    depth_to_normal,
-)
+from utils.graphics_utils import depth_double_to_normal, depth_to_normal
 from utils.image_utils import psnr
-from utils.loss_utils import (
-    l1_loss,
-    ssim,
-    L1_loss_appearance,
-    PatchMatch,
-)
-
+from utils.loss_utils import l1_loss, ssim, L1_loss_appearance, PatchMatch
+from utils.fast_utils import compute_gaussian_score_fastgs, sampling_cameras
 
 def training(
     dataset,
@@ -174,7 +166,7 @@ def training(
                     {
                         "Loss": f"{ema_loss_for_log:.{4}f}",
                         "loss_normal": f"{ema_normal_loss_for_log:.{4}f}",
-                        "loss_ncc": f"{ema_ncc_loss_for_log:.{4}f}",
+                        "#G": scene.gaussians.get_xyz.shape[0],
                     }
                 )
                 progress_bar.update(10)
@@ -208,17 +200,28 @@ def training(
 
                 if iteration > opt.densify_from_iter and iteration % opt.densification_interval == 0:
                     size_threshold = 20 if iteration > opt.opacity_reset_interval else None
-                    gaussians.densify_and_prune(
-                        opt.densify_grad_threshold,
-                        0.05,
-                        scene.cameras_extent,
-                        size_threshold,
-                    )
+                    my_viewpoint_stack = scene.getTrainCameras().copy()
+                    camlist = sampling_cameras(my_viewpoint_stack)
+                    importance_score, pruning_score = compute_gaussian_score_fastgs(camlist, gaussians, pipe, background, opt, DENSIFY=True)
+                    # gaussians.densify_and_prune(
+                    #     opt.densify_grad_threshold,
+                    #     0.05,
+                    #     scene.cameras_extent,
+                    #     size_threshold,
+                    # )
+                    gaussians.densify_and_prune_fastgs(size_threshold, 0.005, scene.cameras_extent, radii, opt, importance_score, pruning_score)
                     if dataset.disable_filter3D:
                         gaussians.reset_3D_filter()
                     else:
                         gaussians.compute_3D_filter(cameras=trainCameras)
 
+            # if iteration % 3000 == 0 and iteration > 15_000 and iteration < 30_000:
+            #     my_viewpoint_stack = scene.getTrainCameras().copy()
+            #     camlist = sampling_cameras(my_viewpoint_stack)
+            #     _, pruning_score = compute_gaussian_score_fastgs(camlist, gaussians, pipe, background, opt, DENSIFY=True)
+            #     gaussians.final_prune_fastgs(0.1, pruning_score)
+
+            if iteration < opt.densify_until_iter:
                 if iteration % opt.opacity_reset_interval == 0 or (dataset.white_background and iteration == opt.densify_from_iter):
                     gaussians.reset_opacity()
 
@@ -350,7 +353,7 @@ if __name__ == "__main__":
     parser.add_argument("--port", type=int, default=6009)
     parser.add_argument("--debug_from", type=int, default=-1)
     parser.add_argument("--detect_anomaly", action="store_true", default=False)
-    parser.add_argument("--test_iterations", nargs="+", type=int, default=[7_000, 30_000])
+    parser.add_argument("--test_iterations", nargs="+", type=int, default=[it for it in range(7000, 30001, 1000)])
     parser.add_argument("--save_iterations", nargs="+", type=int, default=[7_000, 30_000])
     parser.add_argument("--quiet", action="store_true")
     parser.add_argument("--checkpoint_iterations", nargs="+", type=int, default=[15000])

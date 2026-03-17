@@ -113,6 +113,14 @@ class OptimizationParams(ParamGroup):
         self.multi_view_patch_size = 3
         self.multi_view_pixel_noise_th = 1.0
 
+        # fastgs params
+        self.loss_thresh = 0.1
+        self.grad_abs_thresh = 0.0012
+        self.highfeature_lr = 0.005
+        self.lowfeature_lr = 0.0025
+        self.grad_thresh = 0.0002
+        self.dense = 0.001
+        self.mult = 0.5
         super().__init__(parser, "Optimization Parameters")
 
 def get_combined_args(parser : ArgumentParser):
