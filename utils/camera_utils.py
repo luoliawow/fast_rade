@@ -55,10 +55,22 @@ def loadCam(args, id, cam_info, resolution_scale):
         loaded_mask = None
         gt_image = resized_image_rgb
 
-    return Camera(colmap_id=cam_info.uid, R=cam_info.R, T=cam_info.T, 
-                  FoVx=cam_info.FovX, FoVy=cam_info.FovY, 
+    # Get ground truth depth if available (with same downsampling as image)
+    gt_depth = None
+    if cam_info.depth is not None:
+        # Resize depth to match the downsampled image resolution
+        gt_depth = cam_info.depth.copy()
+        if resolution != (orig_w, orig_h):
+            import cv2
+            gt_depth = cv2.resize(gt_depth, resolution, interpolation=cv2.INTER_LINEAR)
+        # Convert to torch tensor and move to device
+        gt_depth = torch.from_numpy(gt_depth).float().to(args.data_device)
+
+    return Camera(colmap_id=cam_info.uid, R=cam_info.R, T=cam_info.T,
+                  FoVx=cam_info.FovX, FoVy=cam_info.FovY,
                   image=gt_image, gt_alpha_mask=loaded_mask,
-                  image_name=cam_info.image_name, uid=id, data_device=args.data_device)
+                  image_name=cam_info.image_name, uid=id, data_device=args.data_device,
+                  gt_depth=gt_depth)
 
 def cameraList_from_camInfos(cam_infos, resolution_scale, args):
     camera_list = []

@@ -18,6 +18,7 @@ class Camera(nn.Module):
     def __init__(self, colmap_id, R, T, FoVx, FoVy, image, gt_alpha_mask,
                  image_name, uid,
                  trans=np.array([0.0, 0.0, 0.0]), scale=1.0, data_device = "cuda",
+                 gt_depth = None,
                  ):
         super(Camera, self).__init__()
 
@@ -44,6 +45,14 @@ class Camera(nn.Module):
             self.gt_mask = gt_alpha_mask.to(self.data_device)
         else:
             self.gt_mask = None
+
+        if gt_depth is not None:
+            if isinstance(gt_depth, np.ndarray):
+                self.gt_depth = torch.from_numpy(gt_depth).float().to(self.data_device)
+            else:
+                self.gt_depth = gt_depth.float().to(self.data_device)
+        else:
+            self.gt_depth = None
 
         self.zfar = 100.0
         self.znear = 0.01

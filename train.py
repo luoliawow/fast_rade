@@ -140,11 +140,22 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations, checkpoi
         
         if reg_kick_on:
             lambda_depth_normal = opt.lambda_depth_normal
+            lambda_depth = opt.lambda_depth if hasattr(opt, 'lambda_depth') else 0.0
+
+            # Initialize depth loss
+            depth_loss = torch.tensor([0], dtype=torch.float32, device="cuda")
+
             if require_depth:
                 rendered_expected_depth: torch.Tensor = render_pkg["expected_depth"]
                 rendered_median_depth: torch.Tensor = render_pkg["median_depth"]
                 rendered_normal: torch.Tensor = render_pkg["normal"]
                 depth_middepth_normal = depth_double_to_normal(viewpoint_cam, rendered_expected_depth, rendered_median_depth)
+
+                # Compute depth loss if ground truth depth is available
+                if viewpoint_cam.gt_depth is not None and lambda_depth > 0:
+                    gt_depth = viewpoint_cam.gt_depth
+                    # gt_depth is already a torch tensor with correct shape and device from camera loading
+                    depth_loss = l1_loss(rendered_expected_depth, gt_depth)
             else:
                 rendered_expected_coord: torch.Tensor = render_pkg["expected_coord"]
                 rendered_median_coord: torch.Tensor = render_pkg["median_coord"]
@@ -156,10 +167,14 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations, checkpoi
         else:
             lambda_depth_normal = 0
             depth_normal_loss = torch.tensor([0],dtype=torch.float32,device="cuda")
+            depth_loss = torch.tensor([0], dtype=torch.float32, device="cuda")
             
         rgb_loss = (1.0 - opt.lambda_dssim) * Ll1_render + opt.lambda_dssim * (1.0 - ssim(rendered_image, gt_image.unsqueeze(0)))
-        
-        loss = rgb_loss + depth_normal_loss * lambda_depth_normal
+
+        # Get lambda_depth with default value 0 if not defined
+        lambda_depth = opt.lambda_depth if hasattr(opt, 'lambda_depth') else 0.0
+
+        loss = rgb_loss + depth_normal_loss * lambda_depth_normal + depth_loss * lambda_depth
         loss.backward()
 
         iter_end.record()
