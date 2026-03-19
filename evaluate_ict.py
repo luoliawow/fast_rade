@@ -26,7 +26,7 @@ def registrate(source, target):
     print("RMS:", icp_p2plane.inlier_rmse)
     print("Fitness:", icp_p2plane.fitness)
     print("final TF:\n", icp_p2plane.transformation)
-    return icp_p2plane.transformation
+    return icp_p2plane.transformation, icp_p2plane
 
 if __name__ == "__main__":
     parser = ArgumentParser(description="Evaluate mesh with ICT")
@@ -40,14 +40,13 @@ if __name__ == "__main__":
     mesh = o3d.io.read_point_cloud(args.pred_path)
 
     # Registration
-    T_reg = registrate(mesh, gt)
+    T_reg, icp_result = registrate(mesh, gt)
     mesh.transform(T_reg)
 
     # Compute metrics
     distance = mesh.compute_point_cloud_distance(gt)
     distance = np.asarray(distance)
     error1 = np.mean(distance)
-    print(f'mean dist: {error1}')
     precision = np.sum(distance < args.fscore_radius) / len(distance)
     distance_2 = gt.compute_point_cloud_distance(mesh)
     distance_2 = np.asarray(distance_2)
@@ -55,4 +54,6 @@ if __name__ == "__main__":
     recall = np.sum(distance_2 < args.fscore_radius) / len(distance_2)
     fscore = 2 * (precision * recall) / (precision + recall)
     chamfer_distance = (error1 + error2)
+    print(f"RMS: {icp_result.inlier_rmse:.4f}")
     print(f"Precision: {precision:.4f}, Recall: {recall:.4f}, F-score: {fscore:.4f}, Chamfer Distance: {chamfer_distance:.4f}")
+    print(f"Mean Distance (P->GT): {error1:.4f}, Mean Distance (GT->P): {error2:.4f}")

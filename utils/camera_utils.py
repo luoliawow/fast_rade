@@ -14,6 +14,7 @@ import numpy as np
 from utils.general_utils import PILtoTorch
 from utils.graphics_utils import fov2focal
 import torch
+import cv2
 
 WARNED = False
 
@@ -61,7 +62,6 @@ def loadCam(args, id, cam_info, resolution_scale):
         # Resize depth to match the downsampled image resolution
         gt_depth = cam_info.depth.copy()
         if resolution != (orig_w, orig_h):
-            import cv2
             gt_depth = cv2.resize(gt_depth, resolution, interpolation=cv2.INTER_LINEAR)
         # Convert to torch tensor and move to device
         gt_depth = torch.from_numpy(gt_depth).float().to(args.data_device)
